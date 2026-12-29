@@ -1,0 +1,138 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# A new push to the same branch makes an in-flight run redundant.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Goxifier is deliberately cgo-free. The Windows runners ship a C toolchain,
+  # so this has to be pinned or CI would quietly stop testing that property.
+  CGO_ENABLED: "0"
+
+jobs:
+  lint:
+    name: lint
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Install golangci-lint
+        # Installed from source at a pinned version rather than through the
+        # marketplace action, so the linter is the same one a developer gets
+        # from the command in the README and nothing depends on a third-party
+        # action tracking golangci-lint's major versions.
+        run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2
+
+      - name: Lint
+        # Block scalar because a leading "&" is an anchor indicator in YAML.
+        run: |
+          & "$(go env GOPATH)\bin\golangci-lint.exe" run ./...
+
+  build:
+    name: windows/amd64
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Check formatting
+        run: |
+          $unformatted = gofmt -l .
+          if ($unformatted) {
+            Write-Host "These files are not gofmt-clean:" -ForegroundColor Red
+            $unformatted
+            exit 1
+          }
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        # The engine and proxy tests open real loopback listeners and speak the
+        # SOCKS and HTTP CONNECT handshakes against in-process servers.
+        run: go test ./... -count=1
+
+      - name: Build
+        # build.ps1 is what a developer runs, so CI exercises the same path:
+        # it draws the icon, embeds the manifest and icon, builds the binary
+        # and stages WinDivert after verifying its checksum.
+        run: .\build.ps1
+
+      - name: Package
+        run: |
+          $stage = "dist/goxifier-windows-amd64"
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          Copy-Item bin\goxifier.exe, bin\WinDivert.dll, bin\WinDivert64.sys $stage
+          Copy-Item README.md, LICENSE $stage
+          Get-FileHash "$stage\goxifier.exe" -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash.ToLower())  goxifier.exe" } |
+            Set-Content "$stage\SHA256SUMS.txt" -Encoding ascii
+          Get-ChildItem $stage | Select-Object Name, Length
+
+      - name: Upload build
+        uses: actions/upload-artifact@v4
+        with:
+          name: goxifier-windows-amd64
+          path: dist/goxifier-windows-amd64/
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download build
+        uses: actions/download-artifact@v4
+        with:
+          name: goxifier-windows-amd64
+          path: goxifier-windows-amd64
+
+      - name: Create archive
+        run: zip -r goxifier-${{ github.ref_name }}-windows-amd64.zip goxifier-windows-amd64
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" \
+            --repo "${{ github.repository }}" \
+            --title "Goxifier ${{ github.ref_name }}" \
+            --generate-notes \
+            "goxifier-${{ github.ref_name }}-windows-amd64.zip"

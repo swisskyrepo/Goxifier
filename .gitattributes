@@ -1,0 +1,17 @@
+# Git for Windows checks out with core.autocrlf=true by default, and so do the
+# GitHub Actions Windows runners. That rewrites LF to CRLF in the working tree,
+# and gofmt then reports every Go file as unformatted even though the committed
+# blobs are clean. Pinning the endings here makes a checkout byte-identical on
+# every machine, for CI and contributors alike.
+* text=auto eol=lf
+
+# PowerShell is the one part of this project that is Windows-only by nature.
+*.ps1 text eol=crlf
+
+# Never let end-of-line conversion near these.
+*.png  binary
+*.ico  binary
+*.exe  binary
+*.dll  binary
+*.sys  binary
+*.syso binary

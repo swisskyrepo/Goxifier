@@ -1,0 +1,123 @@
+# Goxifier configuration.
+#
+# Rewritten whenever a setting changes in the interface, so edit it with
+# Goxifier closed or the change will be overwritten.
+#
+# Rules are matched in order, top to bottom, and the first match wins. A
+# connection matches a rule only when its application, target host and target
+# port all match; an empty field matches anything.
+
+version = 4
+active_profile = "Terminals"
+
+[settings]
+  listen_port = 0
+  resolve_via_proxy = true
+  dns_server = "1.1.1.1:53"
+  sniff_dns = true
+  block_proxied_udp = true
+  exclude_loopback = true
+  close_existing_connections = true
+  enable_ipv6 = true
+  log_connections = true
+  ip_provider = "amazonaws"
+  start_minimized = false
+  auto_start_engine = false
+
+[[proxies]]
+  id = "proxy-2"
+  label = "Burp"
+  type = "https"
+  host = "192.168.1.85"
+  port = 8080
+
+[[proxies]]
+  id = "proxy-3"
+  label = "SSH"
+  type = "socks5"
+  host = "127.0.0.1"
+  port = 1080
+
+[[profiles]]
+  name = "All Applications"
+  default_action = "proxy"
+  default_proxy_id = "proxy-3"
+
+  [[profiles.rules]]
+    name = "System DNS (svchost)"
+    enabled = false
+    applications = ["svchost.exe"]
+    match_children = false
+    ports = "53"
+    action = "proxy"
+    proxy_id = "proxy-3"
+
+  [[profiles.rules]]
+    name = "Local Network"
+    enabled = true
+    match_children = false
+    target_hosts = ["localhost", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "fc00::/7", "fe80::/10"]
+    ports = ""
+    action = "direct"
+
+[[profiles]]
+  name = "Terminals"
+  default_action = "direct"
+  default_proxy_id = "proxy-2"
+
+  [[profiles.rules]]
+    name = "System DNS (svchost)"
+    enabled = false
+    applications = ["svchost.exe"]
+    match_children = false
+    ports = "53"
+    action = "proxy"
+    proxy_id = "proxy-3"
+
+  [[profiles.rules]]
+    name = "Local Network"
+    enabled = true
+    match_children = false
+    target_hosts = ["localhost", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "fc00::/7", "fe80::/10"]
+    ports = ""
+    action = "direct"
+
+  [[profiles.rules]]
+    name = "Command Shells"
+    enabled = true
+    applications = ["cmd.exe", "powershell.exe", "pwsh.exe", "WindowsTerminal.exe", "conhost.exe"]
+    match_children = true
+    ports = ""
+    action = "proxy"
+    proxy_id = "proxy-3"
+
+[[profiles]]
+  name = "Web Browsers"
+  default_action = "direct"
+  default_proxy_id = "proxy-3"
+
+  [[profiles.rules]]
+    name = "System DNS (svchost)"
+    enabled = false
+    applications = ["svchost.exe"]
+    match_children = false
+    ports = "53"
+    action = "proxy"
+    proxy_id = "proxy-3"
+
+  [[profiles.rules]]
+    name = "Local Network"
+    enabled = true
+    match_children = false
+    target_hosts = ["localhost", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "fc00::/7", "fe80::/10"]
+    ports = ""
+    action = "direct"
+
+  [[profiles.rules]]
+    name = "Browsers"
+    enabled = true
+    applications = ["firefox.exe", "chrome.exe", "msedge.exe", "opera.exe"]
+    match_children = false
+    ports = ""
+    action = "proxy"
+    proxy_id = "proxy-3"

@@ -1,0 +1,52 @@
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  # errcheck, govet, ineffassign, staticcheck and unused.
+  default: standard
+  enable:
+    - bodyclose    # every HTTP response body here must be closed
+    - errorlint    # error comparisons must survive wrapping
+    - misspell
+    - unconvert
+    - nilerr       # returning nil after checking an error is almost always a bug
+
+  # noctx is deliberately absent. It objects to net.Listen and net.Dial, which
+  # are the substance of this program rather than an oversight in it, and it
+  # cannot tell those apart from an HTTP call that genuinely wants a context.
+
+  settings:
+    errcheck:
+      check-type-assertions: true
+      # Windows API wrappers return an error even on success paths where it is
+      # meaningless, and the intent is always signalled by assigning to _.
+      exclude-functions:
+        - (*golang.org/x/sys/windows.LazyProc).Call
+    misspell:
+      # No locale is set on purpose. Forcing British spelling flags identifiers
+      # that come from the standard library and Gio, such as image/color and
+      # layout.Center, which cannot be renamed.
+      ignore-rules:
+        - ther # matches inside "c:\other\..." in a test path
+    staticcheck:
+      checks:
+        - all
+
+  exclusions:
+    generated: lax
+    presets:
+      - comments
+      - std-error-handling
+    rules:
+      # Tests deliberately ignore errors from helpers whose failure would show
+      # up as an assertion failure anyway.
+      - path: _test\.go
+        linters:
+          - errcheck
+          - bodyclose
+
+formatters:
+  enable:
+    - gofmt
